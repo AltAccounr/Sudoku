@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sudoku - Mobile</title>
+    <style>
+      :root {
+        --primary: #ff6b81;
+        --secondary: #5e35b1;
+        --accent: #ffd166;
+        --light: #fffaf3;
+        --dark: #2d3436;
+        --success: #06d6a0;
+        --error: #e63946;
+        --muted: #7a7a7a;
+      }
+
+      body {
+        background: var(--light);
+        font-family: Arial, sans-serif;
+        color: var(--dark);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 10px;
+        margin: 0;
+      }
+
+      h1 {
+        color: var(--primary);
+        font-size: 1.8rem;
+        margin: 5px 0 15px;
+      }
+
+      .instructions {
+        background: white;
+        padding: 15px;
+        border-radius: 5px;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+        margin-bottom: 12px;
+        font-size: 1.15rem;
+        line-height: 1.4;
+        max-width: 99%;
+        min-width: 90%;
+        text-align: center;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(9, 1fr);
+        width: 95vmin;
+        aspect-ratio: 1;
+        border: 3px solid var(--secondary);
+        box-sizing: border-box;
+      }
+
+      .cell {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.6rem;
+        font-weight: bold;
+        background: white;
+        border: 1px solid var(--muted);
+        user-select: none;
+        transition: background 0.15s;
+      }
+
+      .cell.given {
+        background: var(--accent);
+      }
+      .cell.selected {
+        outline: 3px solid var(--primary);
+      }
+      .cell.correct {
+        background: var(--success);
+        color: white;
+      }
+      .cell.incorrect {
+        background: var(--error);
+        color: white;
+      }
+
+      /* Thicker 3×3 block borders */
+      .cell {
+        border: 1px solid var(--muted);
+      }
+      .cell:nth-child(3n + 1) {
+        border-left: 3px solid var(--dark);
+      }
+      .cell:nth-child(9n + 1) {
+        border-left: 3px solid var(--dark);
+      }
+      .cell:nth-child(-n + 9) {
+        border-top: 3px solid var(--dark);
+      }
+      .cell[data-r="3"],
+      .cell[data-r="6"] {
+        border-top: 3px solid var(--dark);
+      }
+      .cell[data-c="3"],
+      .cell[data-c="6"] {
+        border-left: 3px solid var(--dark);
+      }
+
+      .keypad {
+        margin-top: 10px;
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        width: 95vmin;
+        gap: 6px;
+      }
+
+      button {
+        padding: 10px;
+        font-size: 1.2rem;
+        font-weight: bold;
+        border: none;
+        border-radius: 4px;
+        color: white;
+        background: var(--primary);
+        cursor: pointer;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
+      }
+
+      button:hover {
+        background: var(--secondary);
+      }
+
+      .controls {
+        margin-top: 12px;
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        width: 95vmin;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Sudoku</h1>
+
+    <div class="instructions">
+      Tap an empty cell, then tap a number to fill it.<br />
+      Buttons: Clear, Hint, Check, Solve, Reset.
+    </div>
+
+    <div id="grid" class="grid"></div>
+
+    <div class="keypad" id="keypad"></div>
+
+    <div class="controls">
+      <button id="hintBtn">Hint</button>
+      <button id="checkBtn">Check</button>
+      <button id="resetBtn">Reset</button>
+    </div>
+
+    <script>
+      (() => {
+        const gridEl = document.getElementById("grid");
+        const keypadEl = document.getElementById("keypad");
+
+        let puzzle = [];
+        let solution = [];
+        let given = [];
+        let selected = { r: null, c: null };
+
+        const FIXED_PUZZLE = [
+          [5, 3, 0, 0, 7, 0, 0, 0, 0],
+          [6, 0, 0, 1, 9, 5, 0, 0, 0],
+          [0, 9, 8, 0, 0, 0, 0, 6, 0],
+          [8, 0, 0, 0, 6, 0, 0, 0, 3],
+          [4, 0, 0, 8, 0, 3, 0, 0, 1],
+          [7, 0, 0, 0, 2, 0, 0, 0, 6],
+          [0, 6, 0, 0, 0, 0, 2, 8, 0],
+          [0, 0, 0, 4, 1, 9, 0, 0, 5],
+          [0, 0, 0, 0, 8, 0, 0, 7, 9],
+        ];
+
+        const FIXED_SOLUTION = [
+          [5, 3, 4, 6, 7, 8, 9, 1, 2],
+          [6, 7, 2, 1, 9, 5, 3, 4, 8],
+          [1, 9, 8, 3, 4, 2, 5, 6, 7],
+          [8, 5, 9, 7, 6, 1, 4, 2, 3],
+          [4, 2, 6, 8, 5, 3, 7, 9, 1],
+          [7, 1, 3, 9, 2, 4, 8, 5, 6],
+          [9, 6, 1, 5, 3, 7, 2, 8, 4],
+          [2, 8, 7, 4, 1, 9, 6, 3, 5],
+          [3, 4, 5, 2, 8, 6, 1, 7, 9],
+        ];
+
+        const initGame = () => {
+          puzzle = FIXED_PUZZLE.map((row) => [...row]);
+          solution = FIXED_SOLUTION;
+          given = puzzle.map((row) => row.map((v) => v > 0));
+          buildGrid();
+          renderBoard();
+        };
+
+        const buildGrid = () => {
+          gridEl.innerHTML = "";
+          for (let r = 0; r < 9; r++) {
+            for (let c = 0; c < 9; c++) {
+              const cell = document.createElement("div");
+              cell.className = "cell";
+              cell.dataset.r = r;
+              cell.dataset.c = c;
+              cell.addEventListener("click", () => selectCell(r, c));
+              gridEl.appendChild(cell);
+            }
+          }
+        };
+
+        const renderBoard = () => {
+          document.querySelectorAll(".cell").forEach((cell) => {
+            const r = +cell.dataset.r,
+              c = +cell.dataset.c;
+            const val = puzzle[r][c];
+            cell.textContent = val || "";
+            cell.classList.toggle("given", given[r][c]);
+            cell.classList.remove("correct", "incorrect", "selected");
+          });
+          if (selected.r !== null) highlightSelection();
+        };
+
+        const selectCell = (r, c) => {
+          selected = { r, c };
+          renderBoard();
+        };
+
+        // No row/column highlighting, only selected cell outline
+        const highlightSelection = () => {
+          const selCell = document.querySelector(
+            `.cell[data-r="${selected.r}"][data-c="${selected.c}"]`
+          );
+          if (selCell) selCell.classList.add("selected");
+        };
+
+        const fillCell = (num) => {
+          if (selected.r === null || given[selected.r][selected.c]) return;
+          puzzle[selected.r][selected.c] = num;
+          renderBoard();
+        };
+
+        const buildKeypad = () => {
+          keypadEl.innerHTML = "";
+          for (let i = 1; i <= 9; i++) {
+            const btn = document.createElement("button");
+            btn.textContent = i;
+            btn.addEventListener("click", () => fillCell(i));
+            keypadEl.appendChild(btn);
+          }
+          const clear = document.createElement("button");
+          clear.textContent = "Clear";
+          clear.addEventListener("click", () => fillCell(0));
+          keypadEl.appendChild(clear);
+        };
+
+        document.getElementById("checkBtn").addEventListener("click", () => {
+          let allCorrect = true;
+          document.querySelectorAll(".cell").forEach((cell) => {
+            const r = +cell.dataset.r,
+              c = +cell.dataset.c;
+            cell.classList.remove("correct", "incorrect");
+            if (!given[r][c] && puzzle[r][c] > 0) {
+              if (puzzle[r][c] === solution[r][c]) {
+                cell.classList.add("correct");
+              } else {
+                cell.classList.add("incorrect");
+                allCorrect = false;
+              }
+            }
+          });
+          if (allCorrect && puzzle.flat().every((v) => v > 0)) {
+            alert("🎉 Puzzle Complete!");
+          }
+        });
+
+        document.getElementById("hintBtn").addEventListener("click", () => {
+          const empty = [];
+          puzzle.forEach((row, r) =>
+            row.forEach((v, c) => {
+              // Prevent hint from overwriting any number already placed by user
+              if (!v && !given[r][c]) empty.push([r, c]);
+            })
+          );
+          if (!empty.length) return;
+          const [r, c] = empty[Math.floor(Math.random() * empty.length)];
+          puzzle[r][c] = solution[r][c];
+          renderBoard();
+        });
+
+        document.getElementById("resetBtn").addEventListener("click", () => {
+          if (confirm("Reset puzzle?")) initGame();
+        });
+
+        buildKeypad();
+        initGame();
+      })();
+    </script>
+  </body>
+</html>
